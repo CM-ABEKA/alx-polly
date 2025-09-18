@@ -9,8 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { deletePoll } from "@/app/lib/actions/poll-actions";
-import { createClient } from "@/lib/supabase/client";
+import { getAllPollsAdmin, deletePollAdmin, isUserAdmin } from "@/app/lib/actions/poll-actions";
 
 interface Poll {
   id: string;
@@ -24,30 +23,42 @@ export default function AdminPage() {
   const [polls, setPolls] = useState<Poll[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteLoading, setDeleteLoading] = useState<string | null>(null);
+  const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchAllPolls();
+    checkAdminAuth();
   }, []);
 
+  const checkAdminAuth = async () => {
+    const isAdmin = await isUserAdmin();
+    setAuthorized(isAdmin);
+
+    if (isAdmin) {
+      fetchAllPolls();
+    } else {
+      setLoading(false);
+    }
+  };
+
   const fetchAllPolls = async () => {
-    const supabase = createClient();
+    const result = await getAllPollsAdmin();
 
-    const { data, error } = await supabase
-      .from("polls")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (!error && data) {
-      setPolls(data);
+    if (result.error) {
+      setError(result.error);
+    } else {
+      setPolls(result.polls);
     }
     setLoading(false);
   };
 
   const handleDelete = async (pollId: string) => {
     setDeleteLoading(pollId);
-    const result = await deletePoll(pollId);
+    const result = await deletePollAdmin(pollId);
 
-    if (!result.error) {
+    if (result.error) {
+      setError(result.error);
+    } else {
       setPolls(polls.filter((poll) => poll.id !== pollId));
     }
 
@@ -55,7 +66,16 @@ export default function AdminPage() {
   };
 
   if (loading) {
-    return <div className="p-6">Loading all polls...</div>;
+    return <div className="p-6">Loading admin panel...</div>;
+  }
+
+  if (authorized === false) {
+    return (
+      <div className="p-6 text-center">
+        <h1 className="text-2xl font-bold text-red-600 mb-4">Access Denied</h1>
+        <p className="text-gray-600">You do not have permission to access the admin panel.</p>
+      </div>
+    );
   }
 
   return (
@@ -65,6 +85,11 @@ export default function AdminPage() {
         <p className="text-gray-600 mt-2">
           View and manage all polls in the system.
         </p>
+        {error && (
+          <div className="mt-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded">
+            {error}
+          </div>
+        )}
       </div>
 
       <div className="grid gap-4">
